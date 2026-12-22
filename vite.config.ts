@@ -1,3 +1,4 @@
+import { sqlite } from "./server/sqlite.ts";
 import {
   defineConfig,
   loadEnv,
@@ -13,7 +14,7 @@ export default defineConfig(({ mode }) => {
   function setup(server: ViteDevServer | PreviewServer) {
     const api = createApi({
       clientId: env.GOOGLE_CLIENT_ID,
-      file: env.GAME_DB,
+      db: sqlite(env.GAME_DB),
     });
     server.middlewares.use("/api", api.app);
     server.httpServer?.once("close", api.close);

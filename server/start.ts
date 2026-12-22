@@ -1,10 +1,11 @@
+import { sqlite } from "./sqlite.ts";
 import express from "express";
 import { createApi } from "./api.ts";
 
 const app = express();
 const api = createApi({
   clientId: process.env.GOOGLE_CLIENT_ID,
-  file: process.env.GAME_DB,
+  db: sqlite(process.env.GAME_DB),
   secure: true,
 });
 app.use("/api", api.app);

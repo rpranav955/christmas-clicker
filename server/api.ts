@@ -1,8 +1,6 @@
+import type { Database } from "./database.ts";
 import express, { type ErrorRequestHandler } from "express";
-import { DatabaseSync } from "node:sqlite";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
 import { OAuth2Client } from "google-auth-library";
 import sharp from "sharp";
 
@@ -22,21 +20,18 @@ const lifetime = 30 * 24 * 60 * 60 * 1000;
 const fields = "id,name,avatar,taps";
 export function createApi({
   clientId = "",
-  file = ".data/game.sqlite",
+  db,
   secure = false,
   verify = identity,
-} = {}) {
-  mkdirSync(dirname(file), { recursive: true });
-  const db = new DatabaseSync(file);
-  db.exec(`
- PRAGMA journal_mode=WAL;
- CREATE TABLE IF NOT EXISTS players(
- id TEXT PRIMARY KEY, subject TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
- avatar TEXT NOT NULL DEFAULT '🎄', taps INTEGER NOT NULL DEFAULT 0,
- allowance REAL NOT NULL DEFAULT 30, updated INTEGER NOT NULL DEFAULT 0);
- CREATE INDEX IF NOT EXISTS standings ON players(taps DESC,id);
- CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, player TEXT REFERENCES players(id), expires INTEGER);
- `);
+}: {
+  clientId?: string;
+  db: Database;
+  secure?: boolean;
+  verify?: typeof identity;
+}) {
+  const players = db.schema + ".players";
+  const sessions = db.schema + ".sessions";
+  const { query } = db;
   const app = express();
   app.disable("x-powered-by");
   const cookie = secure ? "__Host-cc" : "cc-session";
@@ -46,12 +41,15 @@ export function createApi({
     sameSite: "lax" as const,
     path: "/",
   };
-  const profile = db.prepare("SELECT " + fields + " FROM players WHERE id=?");
-  const session = db.prepare(
-    "SELECT player FROM sessions WHERE token=? AND expires>?",
-  );
-  const remove = db.prepare("DELETE FROM sessions WHERE token=? OR expires<=?");
-  app.use((req, res, next) => {
+  const profile = async (id: string) =>
+    (await query(`SELECT ${fields} FROM ${players} WHERE id=$1`, id))[0];
+  const remove = (hash: string) =>
+    query(
+      `DELETE FROM ${sessions} WHERE token=$1 OR expires<=$2`,
+      hash,
+      Date.now(),
+    );
+  app.use(async (req, res, next) => {
     res.set("Cache-Control", "no-store");
     if (
       req.method !== "GET" &&
@@ -66,14 +64,20 @@ export function createApi({
       .find((v) => v.startsWith(cookie + "="))
       ?.slice(cookie.length + 1);
     res.locals.hash = digest(token ?? "");
-    res.locals.id = session.get(res.locals.hash, Date.now())?.player;
+    res.locals.id = (
+      await query(
+        `SELECT player FROM ${sessions} WHERE token=$1 AND expires>$2`,
+        res.locals.hash,
+        Date.now(),
+      )
+    )[0]?.player;
     next();
   });
   app.use(express.json({ limit: "320kb" }));
-  app.get("/session", (_, res) =>
+  app.get("/session", async (_, res) =>
     res.json({
       clientId,
-      player: res.locals.id ? profile.get(res.locals.id) : null,
+      player: res.locals.id ? await profile(res.locals.id) : null,
     }),
   );
   app.post("/login", async (req, res) => {
@@ -98,36 +102,40 @@ export function createApi({
       return;
     }
     const id = randomUUID();
-    db.prepare(
-      "INSERT INTO players(id,subject,name) VALUES(?,?,?) ON CONFLICT(subject) DO NOTHING",
-    ).run(id, subject, "Snowflake " + id.slice(0, 5));
-    const player = db
-      .prepare("SELECT " + fields + " FROM players WHERE subject=?")
-      .get(subject)!;
+    await query(
+      `INSERT INTO ${players}(id,subject,name) VALUES($1,$2,$3) ON CONFLICT(subject) DO NOTHING`,
+      id,
+      subject,
+      "Snowflake " + id.slice(0, 5),
+    );
+    const [player] = await query(
+      `SELECT ${fields} FROM ${players} WHERE subject=$1`,
+      subject,
+    );
     const token = randomBytes(32).toString("hex");
-    remove.run(res.locals.hash, Date.now());
-    db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
+    await remove(res.locals.hash);
+    await query(
+      `INSERT INTO ${sessions} VALUES($1,$2,$3)`,
       digest(token),
       player.id,
       Date.now() + lifetime,
     );
     res.cookie(cookie, token, { ...options, maxAge: lifetime }).json(player);
   });
-  app.get("/leaderboard", (_, res) => {
-    const rows = db
-      .prepare(
-        "SELECT " +
-          fields +
-          " FROM players WHERE taps>0 ORDER BY taps DESC,id LIMIT 50",
-      )
-      .all();
-    const me = res.locals.id ? profile.get(res.locals.id) : null;
+  app.get("/leaderboard", async (_, res) => {
+    const rows = await query(
+      `SELECT ${fields} FROM ${players} WHERE taps>0 ORDER BY taps DESC,id LIMIT 50`,
+    );
+    const me = res.locals.id ? await profile(res.locals.id) : null;
     const rank = me?.taps
-      ? db
-          .prepare(
-            "SELECT COUNT(*)+1 AS rank FROM players WHERE taps>? OR (taps=? AND id<?)",
+      ? (
+          await query(
+            `SELECT COUNT(*)+1 AS rank FROM ${players} WHERE taps>$1 OR (taps=$2 AND id<$3)`,
+            me.taps,
+            me.taps,
+            me.id,
           )
-          .get(me.taps, me.taps, me.id)?.rank
+        )[0].rank
       : null;
     res.json({ rows, me, rank });
   });
@@ -138,8 +146,8 @@ export function createApi({
     }
     next();
   });
-  app.post("/logout", (_, res) => {
-    remove.run(res.locals.hash, Date.now());
+  app.post("/logout", async (_, res) => {
+    await remove(res.locals.hash);
     res.clearCookie(cookie, options).json(null);
   });
   app.post("/profile", async (req, res) => {
@@ -172,35 +180,55 @@ export function createApi({
         return;
       }
     }
-    db.prepare("UPDATE players SET name=?, avatar=? WHERE id=?").run(
+    await query(
+      `UPDATE ${players} SET name=$1, avatar=$2 WHERE id=$3`,
       name,
       avatar,
       res.locals.id,
     );
-    res.json(profile.get(res.locals.id));
+    res.json(await profile(res.locals.id));
   });
   // Cap reported taps per player across sessions. Never accept an absolute score.
-  app.post("/taps", (req, res) => {
+  app.post("/taps", async (req, res) => {
     const { count } = req.body;
     if (!Number.isInteger(count) || count < 1 || count > 30) {
       res.sendStatus(400);
       return;
     }
-    const now = Date.now();
-    const row = db
-      .prepare("SELECT allowance,updated FROM players WHERE id=?")
-      .get(res.locals.id)!;
-    const available = Math.min(
-      30,
-      Number(row.allowance) + Math.max(0, now - Number(row.updated)) * 0.015,
-    );
-    const accepted = Math.min(count, Math.floor(available));
-    db.prepare(
-      "UPDATE players SET taps=taps+?,allowance=?,updated=? WHERE id=?",
-    ).run(accepted, available - accepted, now, res.locals.id);
-    res.json({ accepted });
+    // Retry when another request spent part of this player's allowance.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const [row] = await query(
+        `SELECT taps,allowance,updated FROM ${players} WHERE id=$1`,
+        res.locals.id,
+      );
+      const now = Math.max(Date.now(), Number(row.updated));
+      const available = Math.min(
+        30,
+        Number(row.allowance) + (now - Number(row.updated)) * 0.015,
+      );
+      const accepted = Math.min(count, Math.floor(available));
+      if (
+        !accepted ||
+        (
+          await query(
+            `UPDATE ${players} SET taps=taps+$1,allowance=$2,updated=$3 WHERE id=$4 AND taps=$5 RETURNING id`,
+            accepted,
+            available - accepted,
+            now,
+            res.locals.id,
+            row.taps,
+          )
+        ).length
+      ) {
+        res.json({ accepted });
+        return;
+      }
+    }
+    res.sendStatus(429);
   });
   app.use(((error, req, res, next) => {
+    if (!error.status)
+      console.error("Account database request failed", error.code);
     res.sendStatus(
       error.status === 413 ? 413 : error.status === 400 ? 400 : 500,
     );

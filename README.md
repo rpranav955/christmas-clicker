@@ -43,7 +43,19 @@ Each account starts with a copy of the guest tree on its first sign-in in that b
 
 The trophy lists the top 50 by lifetime signed-in taps and shows the current player's rank. It refreshes every 15 seconds while open. Each manual tap counts once, regardless of upgrades. Passive income, guest taps and purchases do not count. Resetting the local tree keeps the profile and lifetime score. Taps are batched for up to 800 ms and can be lost when offline. A server limit of 15 taps per second allows bursts of 30. Scores are suitable for casual play, since a client can still automate taps.
 
-## Hosting
+## Vercel with Supabase
+
+1. Create a dedicated project in [Supabase](https://supabase.com/dashboard). Keep the generated database password in a password manager. In **Connect**, choose the shared **Transaction pooler** URI (port 6543). Replace the password placeholder, including the brackets, with your database password. URL-encode any reserved characters in the password. See [Supabase connection options](https://supabase.com/docs/guides/database/connecting-to-postgres).
+2. In the [Vercel dashboard](https://vercel.com/dashboard), select the game and open **Settings → Environment Variables**. Set `DATABASE_URL` to the complete pooler URI and `GOOGLE_CLIENT_ID` to the existing Google Web client ID. Use **Production** for both. Keep the database URI private. Never use a `VITE_` prefix or commit the URI. Use separate credentials for preview deployments.
+3. Add the exact production origin (for example `https://christmas-clicker-ten.vercel.app`) under **Authorized JavaScript origins** in [Google Auth Platform](https://console.cloud.google.com/auth/clients). Keep localhost for development. Google handles identity directly. Supabase only stores account data.
+4. Deploy the updated repository root with the **Vite** preset, Node.js 24, build command `npm run build` and output directory `dist`. Include the root `api/` and `server/` directories in Git. Create a new deployment after changing environment variables.
+5. Open `/api/session` on the deployed domain. The first request initializes a private `clicker` schema in Postgres. Expect a client ID and a null player before sign-in. Check `/api/leaderboard` for a JSON response. Sign in, edit your profile, tap the tree, reload and confirm the leaderboard shows your score.
+
+A 404 suggests the function was not deployed. A 503 names a missing environment variable. For a 500, inspect Vercel function logs and verify the database URI, password and project status. If the pooler needs a custom trust certificate, copy the Supabase database root certificate PEM from Database Settings into `DATABASE_CA_CERT` on Vercel and redeploy. TLS verification stays enabled for remote databases.
+
+Local SQLite profiles and scores stay on the local server. Vercel starts with a separate database. Tree saves stay in the browser for each site. To run the account integration test against Postgres, set `CC_TEST_DATABASE_URL` only for a fresh, disposable test database. The test creates players and scores.
+
+## Self-hosting with SQLite
 
 Run `npm ci`, `npm run build` and `npm start` on a single Node.js 24 server behind HTTPS. The server serves both `dist` and `/api` on `PORT` (default 3000) with secure cookies. Static-only hosting supports guest play only. Keep the SQLite database on a persistent writable volume outside `dist`. The default is `.data/game.sqlite`. Override it with `GAME_DB` and back up the database before migrating. The dev server and preview include the same API for local testing.
 

@@ -1,3 +1,5 @@
+import { postgres } from "../server/postgres.ts";
+import { sqlite } from "../server/sqlite.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -6,7 +8,9 @@ import { createApi } from "../server/api.ts";
 
 test("Verified identities, profile privacy, rankings, rate limits and logout", async (t) => {
   const api = createApi({
-    file: ":memory:",
+    db: process.env.CC_TEST_DATABASE_URL
+      ? postgres(process.env.CC_TEST_DATABASE_URL)
+      : sqlite(":memory:"),
     clientId: "test",
     verify: async (token, audience) => {
       assert.equal(audience, "test");
@@ -16,9 +20,9 @@ test("Verified identities, profile privacy, rankings, rate limits and logout", a
   });
   const server = api.app.listen(0, "127.0.0.1");
   await once(server, "listening");
-  t.after(() => {
+  t.after(async () => {
     server.close();
-    api.close();
+    await api.close();
   });
   const url = "http://127.0.0.1:" + server.address().port;
   function client() {
