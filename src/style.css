@@ -606,3 +606,139 @@ h3 {
     bottom: calc(26px + env(safe-area-inset-bottom));
   }
 }
+
+.balance-count,
+.level-strip,
+.shop-tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.level-strip {
+  gap: 6px;
+  color: #ffe59a;
+  font-size: 12px;
+  font-weight: 900;
+  margin-top: 4px;
+}
+.level-strip progress {
+  flex: 1;
+  width: 46px;
+  height: 10px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #053e38;
+  border: 1px solid #05352e;
+  appearance: none;
+}
+.level-strip progress::-webkit-progress-bar {
+  background: #053e38;
+}
+.level-strip progress::-webkit-progress-value {
+  background: linear-gradient(#fff795, #ffaf25);
+  transition: width 0.2s;
+}
+.level-strip progress::-moz-progress-bar {
+  background: #ffcb49;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .level-strip span {
+    animation: level-up 0.56s ease-out;
+  }
+  @keyframes level-up {
+    40% {
+      transform: scale(1.25);
+      color: white;
+      text-shadow: 0 0 10px orange;
+    }
+  }
+}
+@media (min-width: 761px) {
+  .players {
+    top: 145px;
+  }
+}
+@media (max-width: 760px) {
+  .balance-count {
+    gap: 5px;
+  }
+  .level-strip {
+    font-size: 10px;
+    gap: 4px;
+    margin-top: 0;
+  }
+  .level-strip progress {
+    width: 30px;
+  }
+  .balance.panel {
+    padding: 6px 12px;
+  }
+}
+@media (max-height: 510px) {
+  .players {
+    top: 103px;
+    left: 10px;
+  }
+}
+.shop.panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.shop header {
+  flex-shrink: 0;
+}
+.shop-tabs {
+  margin: 12px 2px 5px;
+  gap: 5px;
+}
+.shop-tabs button {
+  flex: 1;
+  padding: 5px;
+  font-size: 14px;
+  color: #fff6d6;
+  border-radius: 11px;
+  background: #064b3e;
+  border: 2px solid #0a4736;
+}
+.shop-tabs button[aria-pressed="true"] {
+  color: #542533;
+  background: linear-gradient(#fff5c4, #ffc765);
+  border-color: #693a29;
+}
+.shop-list {
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 0 4px 6px;
+  overscroll-behavior: contain;
+}
+.helper-icon {
+  width: 40px;
+  font-size: 31px;
+  filter: drop-shadow(0 2px 1px #75442a44);
+}
+.helper-info,
+.helper-next {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #fff6d6;
+  margin: 10px 2px;
+}
+.helper-info p {
+  margin-top: 6px;
+}
+.helper-info b,
+.helper-next {
+  color: #ffe19a;
+}
+.helper-next {
+  text-align: center;
+  margin-bottom: 0;
+}
+@media (min-width: 761px) and (min-height: 601px) and (max-height: 720px) {
+  .progress {
+    bottom: 10px;
+    padding: 9px 16px 6px;
+    font-size: 16px;
+  }
+}

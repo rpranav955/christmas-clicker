@@ -6,6 +6,7 @@ import gsap from "gsap";
 import { useGame, collect } from "../game/store";
 import { graphicsPresets } from "../game/config";
 import { chime } from "../game/audio";
+import { Helpers } from "./Helpers";
 import { WinterSky } from "./WinterSky";
 import { tree } from "./tree";
 import { random, village, glow } from "./models";
@@ -153,7 +154,17 @@ function Landscape() {
   const scene = useMemo(village, []);
   const quality = useGame((s) => graphicsPresets[s.graphics]);
   const size = useThree((s) => s.size);
-  const fov = Math.max(40, Math.min(65, 24 / (size.width / size.height)));
+  const hasHelpers = useGame((s) =>
+    Boolean(s.snowman || s.penguin || s.reindeer),
+  );
+  const aspect = size.width / size.height;
+  // Fit the companions at the starting camera distance on narrow phones.
+  const fit = T.MathUtils.radToDeg(2 * Math.atan(3.08 / (9 * aspect)));
+  const fov = Math.max(
+    40,
+    Math.min(65, 24 / aspect),
+    hasHelpers ? Math.min(84, fit) : 0,
+  );
   const camera = useThree((s) => s.camera) as T.PerspectiveCamera;
   useEffect(() => {
     camera.fov = fov;
@@ -181,6 +192,7 @@ function Landscape() {
         ))}
       <primitive object={scene} />
       <Fir />
+      <Helpers />
       <FenceLights />
 
       <OrbitControls

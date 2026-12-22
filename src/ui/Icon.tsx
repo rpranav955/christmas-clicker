@@ -1,5 +1,11 @@
-import type { Item } from "../game/config";
+import { helpers, isHelper, type Item } from "../game/config";
 export function Icon({ item }: { item: Item }) {
+  if (isHelper(item))
+    return (
+      <span aria-hidden="true" className="helper-icon">
+        {helpers[item].icon}
+      </span>
+    );
   return (
     <svg
       viewBox="0 0 48 48"
